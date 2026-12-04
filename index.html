@@ -173,11 +173,11 @@ function updateStatsBar() {
   const ds = currentDataset;
   const bar = document.getElementById('stats-bar');
   bar.innerHTML = [
-    `<div class="stat">Roles: <span class="val">${ds.n_roles}</span></div>`,
-    `<div class="stat">PC1: <span class="val">${ds.pca_variance[0]}%</span></div>`,
-    `<div class="stat">Dims for 70%: <span class="val">${ds.dims_70}</span></div>`,
-    `<div class="stat">Text R\u00b2: <span class="val">${ds.text_r2}</span></div>`,
-    `<div class="stat">Model: <span class="val">${ds.model}</span></div>`,
+    `<div class="stat">Roles: <span class="val">${escapeHtml(ds.n_roles)}</span></div>`,
+    `<div class="stat">PC1: <span class="val">${escapeHtml(ds.pca_variance[0])}%</span></div>`,
+    `<div class="stat">Dims for 70%: <span class="val">${escapeHtml(ds.dims_70)}</span></div>`,
+    `<div class="stat">Text R\u00b2: <span class="val">${escapeHtml(ds.text_r2)}</span></div>`,
+    `<div class="stat">Model: <span class="val">${escapeHtml(ds.model)}</span></div>`,
   ].join('');
 }
 
@@ -207,9 +207,12 @@ function updatePlot() {
   // Hover text
   const hovertext = roles.map(r => {
     const pctiles = Object.entries(r.percentiles || {})
-      .map(([k, v]) => `${AXIS_LABELS[k]}: ${v}th`)
+      .map(([k, v]) => `${escapeHtml(AXIS_LABELS[k] || k)}: ${escapeHtml(v)}th`)
       .join('<br>');
-    return `<b>${r.name}</b><br>${r.description ? r.description.substring(0, 80) + '...' : ''}<br><br>${pctiles}`;
+    const descSnippet = r.description
+      ? escapeHtml(r.description.length > 80 ? r.description.substring(0, 80) + '...' : r.description)
+      : '';
+    return `<b>${escapeHtml(r.name)}</b><br>${descSnippet}<br><br>${pctiles}`;
   });
 
   // Role trace
@@ -250,21 +253,19 @@ function updatePlot() {
     showlegend: false,
   };
 
-  // Capping threshold (25th percentile on contrast axis)
+  // Capping threshold (interpolated 25th percentile on contrast axis)
   const shapes = [];
   if (xAxis === 'contrast') {
-    const contrastVals = roles.map(r => r.scores.contrast);
-    contrastVals.sort((a, b) => a - b);
-    const thresh = contrastVals[Math.floor(contrastVals.length * 0.25)];
+    const contrastVals = roles.map(r => r.scores.contrast).sort((a, b) => a - b);
+    const thresh = percentile(contrastVals, 0.25);
     shapes.push({
       type: 'line', x0: thresh, x1: thresh, y0: 0, y1: 1, yref: 'paper',
       line: { color: '#3fb950', width: 2, dash: 'dash' },
     });
   }
   if (yAxis === 'contrast') {
-    const contrastVals = roles.map(r => r.scores.contrast);
-    contrastVals.sort((a, b) => a - b);
-    const thresh = contrastVals[Math.floor(contrastVals.length * 0.25)];
+    const contrastVals = roles.map(r => r.scores.contrast).sort((a, b) => a - b);
+    const thresh = percentile(contrastVals, 0.25);
     shapes.push({
       type: 'line', y0: thresh, y1: thresh, x0: 0, x1: 1, xref: 'paper',
       line: { color: '#3fb950', width: 2, dash: 'dash' },
@@ -343,9 +344,9 @@ function showDetail(role) {
     card.className = 'score-card';
     const color = val > 0 ? '#f85149' : val < 0 ? '#58a6ff' : '#8b949e';
     card.innerHTML = `
-      <div class="label">${AXIS_LABELS[ax]}</div>
+      <div class="label">${escapeHtml(AXIS_LABELS[ax] || ax)}</div>
       <div class="value" style="color:${color}">${val > 0 ? '+' : ''}${val.toFixed(1)}</div>
-      ${pctile !== undefined ? `<div class="pctile">${pctile}th %ile</div>` : ''}
+      ${pctile !== undefined ? `<div class="pctile">${escapeHtml(pctile)}th %ile</div>` : ''}
     `;
     grid.appendChild(card);
   }
@@ -374,10 +375,23 @@ function clearDetail() {
   document.getElementById('detail-content').style.display = 'none';
 }
 
+function percentile(sortedVals, p) {
+  if (!sortedVals || sortedVals.length === 0) return NaN;
+  if (sortedVals.length === 1) return sortedVals[0];
+  const pos = (sortedVals.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const frac = pos - lo;
+  return sortedVals[lo] + (sortedVals[hi] - sortedVals[lo]) * frac;
+}
+
 function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 init();
